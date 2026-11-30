@@ -354,9 +354,30 @@ body {
 
 /*
  * Primitivas que usan varias herramientas, asi que viven aqui y no en la hoja
- * de cada una: el grupo de botones que hace de selector, y el boton que
- * devuelve una barra a su valor de partida.
+ * de cada una: la lista desplegable, el grupo de botones que hace de selector,
+ * y el boton que devuelve una barra a su valor de partida.
  */
+select {
+  width: 100%;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+select:hover {
+  border-color: var(--accent);
+}
+
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .seg {
   display: grid;
   grid-template-columns: 1fr 1fr;
