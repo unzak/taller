@@ -59,6 +59,32 @@ export const SRC_RULES_RIGHT_X = SRC_LOGO_X + SRC_LOGO_W;
 export const LOGO_SCALE = 0.8;
 
 /**
+ * Las cuentas de la casa. Cambiar de una a otra cambia el logo del centro y
+ * tiñe los filetes con su color, igual que en news-maker.
+ *
+ * El color de Cabronazi es el `#e9397e` del propio PNG y no el `#cc1c65` que
+ * usa news-maker: aqui el filete lleva halo y sale mas claro. Puesto asi, la
+ * cuenta por defecto se pinta exactamente como estaba.
+ */
+export const VERTICALES = [
+  { id: "cabronazi", label: "Cabronazi", color: "#e9397e" },
+  { id: "peludos", label: "Cabropeludos", color: "#890081" },
+  { id: "gamer", label: "Cabrogamer", color: "#003392" },
+  { id: "deportes", label: "Cabrodeportes", color: "#00ce5c" },
+  { id: "motor", label: "Cabromotor", color: "#ed282b" },
+] as const;
+
+export type VerticalId = (typeof VERTICALES)[number]["id"];
+
+/**
+ * Los distintivos de las demas cuentas son redondos, asi que se escalan a un
+ * cuadrado del alto que tiene la mascota ya reducida. Ocupan lo mismo que ella
+ * y se centran en su mismo centro, de modo que el hueco entre filetes no
+ * cambia de una cuenta a otra.
+ */
+export const BADGE_SIZE = SRC_LOGO_H * LOGO_SCALE;
+
+/**
  * Lo que sube todo el bloque de arriba —logo, filetes y rotulo— respecto al
  * PSD. Por encima del logo el PSD deja 347 px de negro vacio que no pintan
  * nada, y subiendo el bloque ese aire se le regala al video.

@@ -1,4 +1,9 @@
+import logoDeportes from "./assets/logo-deportes.png";
+import logoGamer from "./assets/logo-gamer.png";
+import logoMotor from "./assets/logo-motor.png";
+import logoPeludos from "./assets/logo-peludos.png";
 import overlayUrl from "./assets/overlay.png";
+import ruleMaskUrl from "./assets/rule-mask.png";
 import { encode } from "../../comun/encode.js";
 import {
   CANVAS_H,
@@ -16,8 +21,10 @@ import {
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
   FORMATOS,
+  VERTICALES,
   VIDEO_Y,
   type Formato,
+  type VerticalId,
   ZOOM_MAX,
   ZOOM_MIN,
 } from "./format.js";
@@ -60,6 +67,7 @@ const formatoEls: Record<Formato, HTMLButtonElement> = {
   reel: need<HTMLButtonElement>("fmt-reel"),
   story: need<HTMLButtonElement>("fmt-story"),
 };
+const verticalEl = need<HTMLSelectElement>("vertical");
 const flipEl = need<HTMLButtonElement>("flip");
 const playEl = need<HTMLButtonElement>("play");
 const trimEl = need<HTMLDivElement>("trim");
@@ -126,6 +134,12 @@ interface State {
    */
   trim: { start: number; end: number };
   overlay: HTMLImageElement | null;
+  /**
+   * Los distintivos de las demas cuentas y la mascara de los filetes, ya
+   * cargados. Cabronazi no esta: su mascota viene dentro del overlay.
+   */
+  badges: Partial<Record<VerticalId, HTMLImageElement>>;
+  ruleMask: HTMLImageElement | null;
   /** Con logo y filetes, o sin ellos y el rotulo arriba. */
   formato: Formato;
   /**
@@ -147,6 +161,8 @@ const state: State = {
   flip: false,
   trim: { start: 0, end: 0 },
   overlay: null,
+  badges: {},
+  ruleMask: null,
   formato: "reel",
   ctaPos: CTA_POS,
   result: null,
@@ -161,6 +177,10 @@ function options(): RenderOptions {
     flip: state.flip,
     formato: state.formato,
     overlay: state.overlay,
+    vertical: currentVertical(),
+    badge: state.badges[currentVertical()] ?? null,
+    ruleMask: state.ruleMask,
+    ruleColor: verticalColor(),
     text: textEl.value,
     font: FONT,
     fontSize: Number(sizeEl.value),
@@ -203,6 +223,31 @@ async function ensureFont(): Promise<void> {
     setStatus("No se pudo cargar SF Pro; se usará una de respaldo.", "error");
   }
 }
+
+// --- Cuenta -----------------------------------------------------------------
+
+/**
+ * Un archivo por cuenta, menos Cabronazi: su mascota ya viene dentro del
+ * overlay, recortada y colocada, y repintarla desde otro PNG solo podria
+ * moverla.
+ */
+const LOGO_URLS: Partial<Record<VerticalId, string>> = {
+  peludos: logoPeludos,
+  gamer: logoGamer,
+  deportes: logoDeportes,
+  motor: logoMotor,
+};
+
+function currentVertical(): VerticalId {
+  return verticalEl.value as VerticalId;
+}
+
+/** El color de la cuenta elegida, que es con el que se tiñen los filetes. */
+function verticalColor(): string {
+  return VERTICALES.find((v) => v.id === currentVertical())?.color ?? VERTICALES[0].color;
+}
+
+verticalEl.addEventListener("change", draw);
 
 // --- Colores ----------------------------------------------------------------
 
@@ -997,6 +1042,7 @@ function setBusy(busy: boolean): void {
   if (!busy) progressBarEl.style.width = "0";
 }
 
+
 function generate(): void {
   if (state.busy) return;
   if (!state.file) {
@@ -1277,8 +1323,18 @@ showTrim();
 showPlay();
 
 void (async () => {
-  const [overlay] = await Promise.all([loadImage(overlayUrl), ensureFont()]);
+  // Los distintivos se guardan segun llegan, asi que solo hacen falta los dos
+  // primeros del reparto; lo demas es esperar a que todo este.
+  const [overlay, ruleMask] = await Promise.all([
+    loadImage(overlayUrl),
+    loadImage(ruleMaskUrl),
+    ...Object.entries(LOGO_URLS).map(async ([id, url]) => {
+      state.badges[id as VerticalId] = await loadImage(url);
+    }),
+    ensureFont(),
+  ]);
   state.overlay = overlay;
+  state.ruleMask = ruleMask;
   draw();
   await historico.start();
 })();

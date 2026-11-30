@@ -12,8 +12,10 @@ import {
   TEXT_MAX_W,
   TEXT_TOP,
   type Formato,
+  type VerticalId,
   ART_OFFSET,
   FADE_TOP_DRAW_H,
+  BADGE_SIZE,
   LOGO_SCALE,
   SRC_FADE_BOTTOM_H,
   SRC_FADE_BOTTOM_Y,
@@ -71,6 +73,17 @@ export interface RenderOptions {
   formato: Formato;
   /** La capa `PLANTILLA` del PSD, con su hueco y sus degradados. */
   overlay: CanvasImageSource | null;
+  /** La cuenta: decide el logo del centro y el color de los filetes. */
+  vertical: VerticalId;
+  /**
+   * El distintivo de la cuenta, ya cargado. `null` para Cabronazi, que no lo
+   * necesita: su mascota viene dentro del propio overlay.
+   */
+  badge: CanvasImageSource | null;
+  /** Los filetes como mascara de alfa, para poder teñirlos. */
+  ruleMask: CanvasImageSource | null;
+  /** Color con el que se tiñen. Sale de la cuenta elegida. */
+  ruleColor: string;
   text: string;
   font: Font;
   /**
@@ -657,6 +670,43 @@ export function renderPlate(ctx: CanvasRenderingContext2D, opts: RenderOptions):
 }
 
 /**
+ * Tiñe la mascara de los filetes del color que toque.
+ *
+ * El filete del PSD no tiene nucleo blanco como el de news-maker: es un solo
+ * tono a intensidad variable sobre negro, o sea `color x k`. Con esa k metida
+ * en un canal alfa, `source-in` cambia el tono y respeta la intensidad, y lo
+ * que sale es el mismo filete en otro color, no una aproximacion.
+ *
+ * El lienzo se reutiliza entre fotogramas: esto se pinta en cada dibujo de la
+ * previa, y crear uno nuevo cada vez es basura para el recolector.
+ */
+let tintCanvas: HTMLCanvasElement | null = null;
+
+function tintedRules(
+  mask: CanvasImageSource,
+  color: string,
+  w: number,
+  h: number,
+): HTMLCanvasElement {
+  tintCanvas ??= document.createElement("canvas");
+  const t = tintCanvas;
+  if (t.width !== w || t.height !== h) {
+    t.width = w;
+    t.height = h;
+  }
+  const tc = t.getContext("2d");
+  if (!tc) return t;
+  tc.clearRect(0, 0, w, h);
+  tc.globalCompositeOperation = "source-over";
+  tc.drawImage(mask, 0, 0);
+  tc.globalCompositeOperation = "source-in";
+  tc.fillStyle = color;
+  tc.fillRect(0, 0, w, h);
+  tc.globalCompositeOperation = "source-over";
+  return t;
+}
+
+/**
  * La plantilla, en cuatro piezas, porque ninguno de los dos bordes del hueco
  * esta ya donde lo dejo el PSD:
  *
@@ -693,25 +743,47 @@ function drawPlate(
     if (opts.formato === "reel") {
       // Los filetes, en dos trozos, que es como estan: acaban justo donde
       // empieza la caja del logo y vuelven a empezar justo donde acaba.
+      //
+      // Cabronazi se pinta del propio PNG y no de la mascara teñida. Teñirla
+      // con su tono devuelve el mismo filete salvo una unidad de redondeo en
+      // algun pixel suelto, pero asi la cuenta por defecto sale clavada.
+      const fuente =
+        opts.vertical === "cabronazi" || !opts.ruleMask
+          ? overlay
+          : tintedRules(opts.ruleMask, opts.ruleColor, w, SRC_RULES_H);
+      // La mascara es solo la banda, asi que su fila 0 es la `SRC_RULES_Y` del
+      // overlay: recortar de una o de otra no usa el mismo origen.
+      const srcY = fuente === overlay ? SRC_RULES_Y : 0;
       ctx.drawImage(
-        overlay,
-        0, SRC_RULES_Y, SRC_RULES_LEFT_W, SRC_RULES_H,
+        fuente,
+        0, srcY, SRC_RULES_LEFT_W, SRC_RULES_H,
         0, SRC_RULES_Y - ART_OFFSET, SRC_RULES_LEFT_W, SRC_RULES_H,
       );
       ctx.drawImage(
-        overlay,
-        SRC_RULES_RIGHT_X, SRC_RULES_Y, w - SRC_RULES_RIGHT_X, SRC_RULES_H,
+        fuente,
+        SRC_RULES_RIGHT_X, srcY, w - SRC_RULES_RIGHT_X, SRC_RULES_H,
         SRC_RULES_RIGHT_X, SRC_RULES_Y - ART_OFFSET, w - SRC_RULES_RIGHT_X, SRC_RULES_H,
       );
 
-      // Y el logo, reducido desde su centro para que no se mueva de sitio.
-      const logoW = SRC_LOGO_W * LOGO_SCALE;
+      // Y el logo del centro, reducido desde su centro para que no se mueva de
+      // sitio. La mascota de Cabronazi viene dentro del overlay; las demas
+      // cuentas traen un distintivo redondo, que se escala al alto que ocupa
+      // ella para que el hueco entre filetes no cambie.
       const logoH = SRC_LOGO_H * LOGO_SCALE;
-      ctx.drawImage(
-        overlay,
-        SRC_LOGO_CX - SRC_LOGO_W / 2, SRC_LOGO_CY - SRC_LOGO_H / 2, SRC_LOGO_W, SRC_LOGO_H,
-        SRC_LOGO_CX - logoW / 2, SRC_LOGO_CY - logoH / 2 - ART_OFFSET, logoW, logoH,
-      );
+      const cy = SRC_LOGO_CY - ART_OFFSET;
+      if (opts.badge) {
+        ctx.drawImage(
+          opts.badge,
+          SRC_LOGO_CX - BADGE_SIZE / 2, cy - BADGE_SIZE / 2, BADGE_SIZE, BADGE_SIZE,
+        );
+      } else {
+        const logoW = SRC_LOGO_W * LOGO_SCALE;
+        ctx.drawImage(
+          overlay,
+          SRC_LOGO_CX - SRC_LOGO_W / 2, SRC_LOGO_CY - SRC_LOGO_H / 2, SRC_LOGO_W, SRC_LOGO_H,
+          SRC_LOGO_CX - logoW / 2, cy - logoH / 2, logoW, logoH,
+        );
+      }
     }
 
     ctx.drawImage(

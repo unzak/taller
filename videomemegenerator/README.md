@@ -32,9 +32,38 @@ El selector de arriba elige la pieza:
 
 Lo demás no cambia de un formato a otro.
 
+## Las cuentas
+
+Debajo del formato se elige la cuenta, igual que en news-maker: cambia el logo
+del centro y **tiñe los filetes con su color**.
+
+| Cuenta | Color |
+| --- | --- |
+| Cabronazi | `#e9397e` |
+| Cabropeludos | `#890081` |
+| Cabrogamer | `#003392` |
+| Cabrodeportes | `#00ce5c` |
+| Cabromotor | `#ed282b` |
+
+El de Cabronazi es el `#e9397e` del propio PNG y no el `#cc1c65` que usa
+news-maker para la misma cuenta: aquí el filete lleva halo y sale más claro.
+Puesto así, la cuenta por defecto se pinta exactamente como estaba.
+
+**El filete se tiñe exacto, no aproximado.** El del PSD no tiene núcleo blanco
+como el de news-maker: es un solo tono a intensidad variable sobre negro, o sea
+`color × k`. Metiendo esa k en el alfa de una máscara —`rule-mask.png`, 2,7 kB—,
+`source-in` cambia el tono y respeta la intensidad, y lo que sale es el mismo
+filete en otro color. Reteñida con su propio tono, la máscara devuelve el filete
+original con **una unidad de diferencia como mucho**; aun así Cabronazi se sigue
+pintando del PNG, para que el caso por defecto salga clavado.
+
+La mascota de Cabronazi viene dentro del overlay, recortada y colocada. Las
+demás cuentas traen un distintivo redondo que se escala al alto que ocupa ella,
+de modo que el hueco entre filetes no cambia de una a otra.
+
 ## Uso
 
-1. Elige el **formato**, REEL/TIKTOK o STORY.
+1. Elige el **formato**, REEL/TIKTOK o STORY, y la **cuenta**.
 2. Escribe el **rótulo**. Sale siempre en mayúsculas, como en el PSD. Lo que
    envuelvas en `*asteriscos*` sale en el color de resaltado, igual que en
    news-maker y memegenerator.
