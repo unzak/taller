@@ -1,3 +1,4 @@
+import { loadEmoji as loadEmojiFont, onEmojiLoad } from "../../comun/emoji.js";
 import { encode } from "../../comun/encode.js";
 import {
   CANVAS_H,
@@ -11,7 +12,6 @@ import {
   INSET,
   MARGIN_MAX,
   MARGIN_MIN,
-  EMOJI_FONT,
   FONTS,
   TIKTOK_POS,
   styleFor,
@@ -19,6 +19,7 @@ import {
   ZOOM_MIN,
   MEDIA_ZOOM_MIN,
   MEDIA_BG,
+  type MediaBg,
   type Look,
   type Style,
 } from "./format.js";
@@ -120,6 +121,7 @@ const statusEl = need<HTMLParagraphElement>("status");
 const previewEl = need<HTMLCanvasElement>("preview");
 const previewInfoEl = need<HTMLParagraphElement>("preview-info");
 const flipEl = need<HTMLButtonElement>("flip");
+const bgEl = need<HTMLButtonElement>("bg");
 const barsEl = need<HTMLDivElement>("bars");
 const playEl = need<HTMLButtonElement>("play");
 const seekEl = need<HTMLInputElement>("seek");
@@ -211,6 +213,8 @@ interface Slide {
   align: "center" | "left";
   /** TIKTOK: trazo negro y caja de fondo, cada uno por su lado. */
   box: boolean;
+  /** El fondo alrededor de una imagen achicada: blanco o negro. */
+  bg: MediaBg;
   /** Tramo del video que se exporta. Arranca abarcandolo entero. */
   trim: { start: number; end: number };
   /** Su miniatura en la tira: una copia de la ultima previa. */
@@ -286,6 +290,7 @@ function newSlide(look: Look = "classic"): Slide {
     // La caja va puesta de partida: TIKTOK sale con fondo blanco, que es el
     // color de partida de su texto, y la letra en negro para que se lea.
     box: true,
+    bg: "white",
     align: styleFor(look).align,
     trim: { start: 0, end: 0 },
     thumb,
@@ -343,6 +348,7 @@ function options(s: Slide, placeholder: boolean): RenderOptions {
     placeholder,
     pos: s.pos,
     box: s.box,
+    mediaBg: MEDIA_BG[s.bg],
     align: s.align,
   };
 }
@@ -354,17 +360,7 @@ function options(s: Slide, placeholder: boolean): RenderOptions {
  * vuelve a pintar todo.
  */
 function loadEmoji(text: string): void {
-  if (!/\p{Extended_Pictographic}/u.test(text)) return;
-  const font = `64px "${EMOJI_FONT}"`;
-  if (document.fonts.check(font, text)) return;
-  void document.fonts.load(font, text).then(
-    () => {
-      resetMetrics();
-      for (const s of slides) if (s !== cur()) paintThumb(s);
-      draw();
-    },
-    () => undefined,
-  );
+  void loadEmojiFont(text);
 }
 
 function setStatus(message: string, kind: "" | "error" = ""): void {
@@ -932,6 +928,8 @@ function showActive(): void {
   const it = item(s);
   flipEl.disabled = !it;
   flipEl.setAttribute("aria-pressed", String(it?.flip ?? false));
+  bgEl.disabled = !it;
+  showBg(s);
   zoomWhichEl.textContent =
     s.items.length > 1 ? (s.active === 0 ? "de la izquierda" : "de la derecha") : "";
 }
@@ -1089,6 +1087,21 @@ window.addEventListener("paste", (e) => {
   if (files.length === 0) return;
   e.preventDefault();
   void loadFiles(files);
+});
+
+/** El cuadrito enseña el fondo que hay ahora; pulsarlo lo cambia. */
+function showBg(s: Slide): void {
+  const label = `Fondo de la imagen: ${s.bg === "white" ? "blanco" : "negro"}`;
+  bgEl.dataset.bg = s.bg;
+  bgEl.title = label;
+  bgEl.setAttribute("aria-label", label);
+}
+
+bgEl.addEventListener("click", () => {
+  const s = cur();
+  s.bg = s.bg === "white" ? "black" : "white";
+  showBg(s);
+  draw();
 });
 
 flipEl.addEventListener("click", () => {
@@ -1952,7 +1965,7 @@ async function build(s: Slide, i: number): Promise<Result> {
         canvas: { w: CANVAS_W, h: CANVAS_H },
         flip: s.items[clip.index]?.flip ?? false,
         trim: trimRange(s),
-        background: MEDIA_BG,
+        background: MEDIA_BG[s.bg],
       },
       {
         onStage: (message) => setStatus(`Pieza ${number}: ${message}`),
@@ -2029,6 +2042,13 @@ function setBusy(value: boolean): void {
   }
 }
 
+// Al llegar el trozo de la fuente con un emoji, se vuelve a medir y a pintar.
+onEmojiLoad(() => {
+  resetMetrics();
+  for (const s of slides) if (s !== cur()) paintThumb(s);
+  draw();
+});
+
 function generate(): void {
   if (busy) return;
   pausePreview();
@@ -2042,6 +2062,8 @@ function generate(): void {
     setBusy(true);
     try {
       await ensureFonts();
+      // Los emojis tienen que haber llegado antes de pintar las piezas.
+      await loadEmojiFont(slides.map((s) => `${s.text} ${s.topOn ? s.topText : ""}`).join(" "));
       const started = performance.now();
       const built: Result[] = [];
       for (const [i, s] of slides.entries()) {
@@ -2216,6 +2238,8 @@ interface SavedSlide {
   pos?: { x: number; y: number };
   box?: boolean;
   align?: "center" | "left";
+  /** Los hilos de antes no lo traen: blanco. */
+  bg?: MediaBg;
   items: { fileId: string; transform: MediaTransform; flip: boolean }[];
   inset: {
     on: boolean;
@@ -2271,6 +2295,7 @@ function saved(s: Slide): SavedSlide {
     trim: { ...s.trim },
     pos: { ...s.pos },
     box: s.box,
+    bg: s.bg,
     align: s.align,
     items: s.items.map((it) => ({
       fileId: it.media.id,
@@ -2348,6 +2373,7 @@ async function revive(
   s.trim = { ...d.trim };
   if (d.pos) s.pos = { ...d.pos };
   s.box = d.box ?? true;
+  s.bg = d.bg === "black" ? "black" : "white";
   s.align = d.align ?? styleOf(s).align;
 
   const load = async (fileId: string): Promise<Media | null> => {

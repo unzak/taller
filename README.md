@@ -38,6 +38,7 @@ claros. Son tres proyectos que comparten piel, no una librería con tres pieles.
 | `comun/nav.ts` | La lista de herramientas y el menú que las enlaza. Añadir otra es tocar `TOOLS` y nada más: así entró el hilo. |
 | `comun/historial.ts` · `historial.css` | El historial: cada herramienta guarda sola lo que se está haciendo, en el propio navegador (IndexedDB), con sus imágenes y vídeos. Volver atrás o recargar lo recupera, y debajo de cada una quedan los 10 últimos trabajos para abrirlos o borrarlos. Nada sale del equipo. |
 | `comun/encode.ts` · `encode-native.ts` | El motor de vídeo. Monta con el codificador del propio navegador (WebCodecs, vía Mediabunny), que usa la tarjeta gráfica y tarda unos segundos; si el navegador no puede con un vídeo, con ffmpeg en WebAssembly, que lo abre todo pero es unas 50 veces más lento. Lo usan el vídeo meme y el hilo, cada uno con su lienzo. |
+| `comun/emoji.ts` | Los emojis de las cuatro herramientas: **Noto Color Emoji**, la de Google, a color e iguales en cualquier equipo (sin ella, Windows los pinta planos). Va en la pila de cada letra, detrás de la principal; Google la sirve a trozos y se baja solo el de los emojis que se usan, al aparecer, y se espera antes de exportar. Los de Apple no se usan: su licencia no permite servirlos. |
 | `comun/spell.ts` | La consulta a LanguageTool, que estaba idéntica en los tres repositorios. |
 | `comun/portada.ts` · `portada.css` · `favicon.svg` | La portada del taller, que es lo que hay en la raíz del sitio. |
 

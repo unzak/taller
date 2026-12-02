@@ -1,3 +1,4 @@
+import { loadEmoji, onEmojiLoad } from "../../comun/emoji.js";
 import {
   CANVAS_W,
   COLOR_BAND,
@@ -440,6 +441,7 @@ previewEl.addEventListener(
 // --- Dibujo ----------------------------------------------------------------
 
 function draw(): void {
+  void loadEmoji(textEl.value);
   hintEl.hidden = state.photo !== null;
   syncReset();
   // Centralizado aqui: asi ningun cambio puede dejar un encuadre invalido.
@@ -510,12 +512,16 @@ miniCanvasEl.addEventListener("click", () => {
 
 // --- Salida ----------------------------------------------------------------
 
+// Al llegar el trozo de la fuente con un emoji, la previa se vuelve a pintar.
+onEmojiLoad(() => draw());
+
 function generate(): void {
   if (!state.photo) {
     setStatus("Falta la foto.", "error");
     return;
   }
-  void ensureFont().then(() => {
+  // Los emojis tienen que haber llegado antes de pintar la pieza.
+  void ensureFont().then(() => loadEmoji(textEl.value)).then(() => {
     const layout = render(resultCtx, options());
     outputEl.hidden = false;
     resultInfoEl.textContent = `${layout.width} × ${layout.height} px`;

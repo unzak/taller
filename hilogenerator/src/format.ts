@@ -181,9 +181,6 @@ export function styleFor(look: Look): Style {
 /** Todas las letras que puede pedir el hilo, para cargarlas antes de medir. */
 export const FONTS: Font[] = [CLASSIC.font, TIKTOK.font];
 
-/** La de los emojis se carga aparte, cuando aparece uno: pesa mucho. */
-export const EMOJI_FONT = "Noto Color Emoji";
-
 /**
  * Lo que crece lo +destacado+ respecto al resto. Es cosa aparte del
  * *resaltado*, que solo cambia el color: «ES OFICIAL:» va destacado y
@@ -255,7 +252,8 @@ export const ZOOM_MAX = 3;
  * La mosca sigue en ZOOM_MIN, que siempre tapa su circulo.
  */
 export const MEDIA_ZOOM_MIN = 0.3;
-export const MEDIA_BG = "#ffffff";
+export type MediaBg = "white" | "black";
+export const MEDIA_BG: Record<MediaBg, string> = { white: "#ffffff", black: "#000000" };
 
 export interface Swatch {
   label: string;

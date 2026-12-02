@@ -173,7 +173,7 @@ function layoutLines(ctx: CanvasRenderingContext2D, tokens: Token[], maxWidth: n
 }
 
 function setFont(ctx: CanvasRenderingContext2D, size: number): void {
-  ctx.font = `${FONT_WEIGHT} ${size}px "${FONT_FAMILY}", system-ui, sans-serif`;
+  ctx.font = `${FONT_WEIGHT} ${size}px "${FONT_FAMILY}", "Noto Color Emoji", system-ui, sans-serif`;
 }
 
 function lineWidth(ctx: CanvasRenderingContext2D, line: Line): number {

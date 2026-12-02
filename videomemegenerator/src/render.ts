@@ -1,3 +1,4 @@
+import { strokeTextEmoji } from "../../comun/emoji.js";
 import {
   CANVAS_H,
   CANVAS_W,
@@ -839,7 +840,7 @@ function drawText(
       const color = token.highlight ? opts.colorHighlight : opts.colorText;
       ctx.fillStyle = color;
       ctx.strokeStyle = color;
-      ctx.strokeText(token.text, x, baseline);
+      strokeTextEmoji(ctx, token.text, x, baseline);
       ctx.fillText(token.text, x, baseline);
       x += textWidth(ctx, token.text, layout.fontSize);
     }

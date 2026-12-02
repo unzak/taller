@@ -67,11 +67,11 @@ la izquierda. Cambiar de tipo o de aspecto lo devuelve a ese valor.
 
 ## Emojis
 
-En los tres aspectos los emojis se pintan con **Noto Color Emoji**, la de
+En los dos aspectos los emojis se pintan con **Noto Color Emoji**, la de
 Google: a color y iguales en cualquier equipo (sin ella, Windows los pinta
-planos). Los de Apple, que son los que se ven en las redes desde un iPhone, no
-se pueden usar: su licencia no permite servirlos. El navegador descarga solo el
-trozo de la fuente con los emojis que se usan, la primera vez que aparecen.
+planos). Es la misma en las cuatro herramientas (`comun/emoji.ts`). El
+navegador baja solo el trozo de la fuente con los emojis que se usan, la
+primera vez que aparecen, y al exportar se espera a que esté.
 
 ## Portada y slide (NEW)
 
@@ -160,6 +160,8 @@ con el aro **del color del resaltado**.
   se puede **achicar** por debajo de su encaje, hasta el 30 %, para que quepa
   entera: lo que queda libre en su hueco sale en **blanco**, en la previa, en
   el PNG y en el MP4, y la imagen se mueve por dentro del hueco sin salirse.
+  El cuadrito junto al botón de voltear cambia ese fondo a **negro** y vuelta,
+  en cada pieza.
   Al arrastrarla tiene el mismo imán que el texto de TIKTOK: su centro se pega
   al centro del lienzo y al de su hueco, con la guía rosa, y seguir
   arrastrando la despega. Solo se pega donde de verdad puede quedarse.

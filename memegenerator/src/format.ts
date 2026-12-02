@@ -92,7 +92,7 @@ export interface Font {
  */
 export const FONT: Font = {
   family: "SF Pro Display",
-  stack: '"SF Pro Display", system-ui, sans-serif',
+  stack: '"SF Pro Display", "Noto Color Emoji", system-ui, sans-serif',
   weight: 500,
 };
 
@@ -103,7 +103,7 @@ export const FONT: Font = {
  */
 export const FONT_NEW: Font = {
   family: "SF Pro Display",
-  stack: '"SF Pro Display", system-ui, sans-serif',
+  stack: '"SF Pro Display", "Noto Color Emoji", system-ui, sans-serif',
   weight: 900,
 };
 

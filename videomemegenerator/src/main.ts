@@ -1,3 +1,4 @@
+import { loadEmoji, onEmojiLoad } from "../../comun/emoji.js";
 import logoDeportes from "./assets/logo-deportes.png";
 import logoGamer from "./assets/logo-gamer.png";
 import logoMotor from "./assets/logo-motor.png";
@@ -919,6 +920,7 @@ previewEl.addEventListener(
 // --- Dibujo -----------------------------------------------------------------
 
 function draw(): void {
+  void loadEmoji(`${textEl.value} ${options().ctaText}`);
   // Centralizado aqui: asi ningun cambio puede dejar un encuadre invalido.
   clampOffset();
   const layout = render(previewCtx, options());
@@ -1042,6 +1044,8 @@ function setBusy(busy: boolean): void {
   if (!busy) progressBarEl.style.width = "0";
 }
 
+// Al llegar el trozo de la fuente con un emoji, la previa se vuelve a pintar.
+onEmojiLoad(() => draw());
 
 function generate(): void {
   if (state.busy) return;
@@ -1059,6 +1063,8 @@ function generate(): void {
     setBusy(true);
     try {
       await ensureFont();
+      // Los emojis tienen que haber llegado antes de pintar la capa.
+      await loadEmoji(`${textEl.value} ${options().ctaText}`);
       const layout = computeLayout(previewCtx, options());
       if (!layout.video) throw new Error("Falta el vídeo.");
 

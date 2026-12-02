@@ -431,6 +431,26 @@ input[type="range"]:disabled {
   color: #fff;
 }
 
+/*
+ * El fondo de la imagen, a la izquierda del volteo: un cuadrito del color que
+ * hay ahora. Se ve cuando la imagen no llena su hueco.
+ */
+.stage-bg {
+  right: 68px;
+}
+
+.stage-bg span {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  background: #ffffff;
+}
+
+.stage-bg[data-bg="black"] span {
+  background: #000000;
+}
+
 .stage-btn:disabled {
   opacity: 0;
   pointer-events: none;

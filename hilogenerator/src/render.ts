@@ -6,7 +6,6 @@ import {
   MEDIA_MIN_H,
   TIKTOK_BOX,
   styleFor,
-  MEDIA_BG,
   type Look,
   type Style,
 } from "./format.js";
@@ -103,6 +102,8 @@ export interface RenderOptions {
   /** TIKTOK: trazo negro alrededor de la letra. */
   /** TIKTOK: caja redondeada detras de cada linea. */
   box: boolean;
+  /** Lo que se ve alrededor de una imagen que no llena su hueco. */
+  mediaBg: string;
   /** Centrado o a la izquierda. Arranca en lo que pide cada estilo. */
   align: "center" | "left";
 }
@@ -626,7 +627,7 @@ function drawItems(
     ctx.clip();
     // Blanco debajo: es lo que se ve alrededor de una imagen achicada, y tapa
     // la transparencia de un PNG. Con el video, el blanco lo pone el motor.
-    ctx.fillStyle = MEDIA_BG;
+    ctx.fillStyle = opts.mediaBg;
     ctx.fillRect(col.x, col.y, col.w, col.h);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";

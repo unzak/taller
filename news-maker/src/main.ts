@@ -1,3 +1,4 @@
+import { loadEmoji, onEmojiLoad } from "../../comun/emoji.js";
 import overlayUrl from "./assets/overlay.png";
 import logoCabronazi from "./assets/logo-cabronazi.png";
 import logoDeportes from "./assets/logo-deportes.png";
@@ -159,6 +160,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 
 function draw(): void {
   if (!overlay || !ruleGlow || !ruleCore) return;
+  void loadEmoji(textEl.value);
   // Centralizado aqui: asi ningun gesto puede dejar un encuadre invalido.
   photos.forEach((ph, i) => clampPhotoOffset(ph, photoColumn(i, photos.length)));
   if (inset) clampInsetOffset(inset);
@@ -797,6 +799,9 @@ function stamp(): string {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
 }
 
+// Al llegar el trozo de la fuente con un emoji, la previa se vuelve a pintar.
+onEmojiLoad(() => draw());
+
 function generate(): void {
   if (!overlay || !ruleGlow || !ruleCore) return;
   if (photos.length === 0) {
@@ -807,6 +812,12 @@ function generate(): void {
     setStatus("Escribe el titular antes de generar.", "error");
     return;
   }
+  // Los emojis tienen que haber llegado antes de pintar la pieza.
+  void loadEmoji(textEl.value).then(paint);
+}
+
+function paint(): void {
+  if (!overlay || !ruleGlow || !ruleCore) return;
   render(resultCtx!, {
     photos,
     overlay,
