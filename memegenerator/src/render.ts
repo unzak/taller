@@ -30,7 +30,10 @@ export interface PhotoTransform {
 
 export interface RenderOptions {
   photo: CanvasImageSource | null;
+  /** El tamaño con el que se encaja: el del recorte, si lo hay. */
   photoSize: { width: number; height: number } | null;
+  /** El trozo del original que se pinta, en sus pixeles, o null si es entera. */
+  photoCrop: Rect | null;
   transform: PhotoTransform;
   kind: Kind;
   /** La cabecera recortada: logo y filete. Solo se usa en el tipo `new`. */
@@ -270,7 +273,10 @@ export function render(ctx: CanvasRenderingContext2D, opts: RenderOptions): Layo
     ctx.beginPath();
     ctx.rect(layout.photoArea.x, layout.photoArea.y, layout.photoArea.w, layout.photoArea.h);
     ctx.clip();
-    ctx.drawImage(opts.photo, layout.photo.x, layout.photo.y, layout.photo.w, layout.photo.h);
+    const { x, y, w, h } = layout.photo;
+    const c = opts.photoCrop;
+    if (c) ctx.drawImage(opts.photo, c.x, c.y, c.w, c.h, x, y, w, h);
+    else ctx.drawImage(opts.photo, x, y, w, h);
     ctx.restore();
   }
 

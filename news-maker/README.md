@@ -17,6 +17,15 @@ escribes el titular, y produce el PNG **1080 × 1350** listo para publicar.
    cargarlas. Si lo bloquea, usa «Copiar imagen» y pega, o elige el archivo.
 3. Ajusta el encuadre: el deslizador hace zoom, y arrastrando sobre la vista
    previa mueves la imagen.
+   El botón de las escuadras, abajo a la derecha de la vista previa, abre la
+   **herramienta de recorte**, como la de Photoshop: la foto se ve entera en su
+   hueco, con el trozo que se queda marcado por una línea de puntos, los
+   tercios y ocho tiradores, y lo de fuera oscurecido. Se tira de un lado para
+   cortar en horizontal o en vertical, de una esquina para las dos cosas, o se
+   arrastra el marco entero. Al cerrarla (el mismo botón, Intro o Escape) la
+   pieza usa solo el trozo, que se encuadra como cualquier foto. «↺» vuelve a la
+   foto entera. Con dos fotos recorta la última que se haya tocado. El recorte
+   se guarda en el historial; la mosca no se recorta.
 4. Si quieres **mosca**, añade la segunda imagen: sale recortada en circulo con
    un aro, que tiene su propio color en la fila de abajo. Una barra cambia el
    tamaño del círculo y otra el zoom de la imagen de dentro. Un interruptor

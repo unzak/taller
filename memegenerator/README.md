@@ -31,6 +31,14 @@ El lienzo es siempre **1080 × 1350**, el 4:5 de Facebook.
    el lienzo no se mueve, lo que la banda ocupa se lo quita al hueco de la foto,
    y la foto se recorta para llenarlo. La barra hace zoom, y arrastrando sobre
    la vista previa la mueves.
+   El botón de las escuadras, abajo a la derecha de la vista previa, abre la
+   **herramienta de recorte**, como la de Photoshop: la foto se ve entera en su
+   hueco, con el trozo que se queda marcado por una línea de puntos, los
+   tercios y ocho tiradores, y lo de fuera oscurecido. Se tira de un lado para
+   cortar en horizontal o en vertical, de una esquina para las dos cosas, o se
+   arrastra el marco entero. Al cerrarla (el mismo botón, Intro o Escape) la
+   pieza usa solo el trozo, que se encuadra como cualquier foto. «↺» vuelve a la
+   foto entera. El recorte se guarda en el historial.
 5. Cambia los **colores** si quieres. El apartado va plegado, porque casi
    siempre son los mismos: se despliega pulsando en su título. Dentro, banda,
    texto y resaltado, cada uno con las muestras de la paleta de la casa además

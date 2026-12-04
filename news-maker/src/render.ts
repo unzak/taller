@@ -1,3 +1,4 @@
+import { cropSize, drawCropped, type Crop } from "../../comun/crop.js";
 import {
   BASELINE_CENTER,
   CANVAS_H,
@@ -41,8 +42,16 @@ export interface PhotoTransform {
 /** Una foto del fondo, con su imagen, su tamaño y su encuadre propio. */
 export interface Photo {
   image: CanvasImageSource;
+  /** Tamaño del original, sin recortar. */
   size: { width: number; height: number };
   transform: PhotoTransform;
+  /** El trozo que se usa (ver `comun/crop.ts`), o null con la foto entera. */
+  crop: Crop | null;
+}
+
+/** El tamaño con el que se encaja la foto: el del recorte, si lo hay. */
+function photoSize(photo: Photo): { width: number; height: number } {
+  return cropSize(photo.size, photo.crop);
 }
 
 /** Hueco del lienzo que ocupa la foto `i` de `n`. Con dos, media y media. */
@@ -216,10 +225,10 @@ function fitText(
  * corte, ademas de aparecer negro por los lados.
  */
 export function clampPhotoOffset(photo: Photo, col: { x: number; w: number }): void {
-  const scale =
-    Math.max(col.w / photo.size.width, PHOTO_H / photo.size.height) * photo.transform.zoom;
-  const maxX = Math.max(0, (photo.size.width * scale - col.w) / 2);
-  const maxY = Math.max(0, (photo.size.height * scale - PHOTO_H) / 2);
+  const size = photoSize(photo);
+  const scale = Math.max(col.w / size.width, PHOTO_H / size.height) * photo.transform.zoom;
+  const maxX = Math.max(0, (size.width * scale - col.w) / 2);
+  const maxY = Math.max(0, (size.height * scale - PHOTO_H) / 2);
   photo.transform.offsetX = Math.min(maxX, Math.max(-maxX, photo.transform.offsetX));
   photo.transform.offsetY = Math.min(maxY, Math.max(-maxY, photo.transform.offsetY));
 }
@@ -229,10 +238,10 @@ export function photoRect(
   photo: Photo,
   col: { x: number; w: number },
 ): { x: number; y: number; w: number; h: number } {
-  const scale =
-    Math.max(col.w / photo.size.width, PHOTO_H / photo.size.height) * photo.transform.zoom;
-  const w = photo.size.width * scale;
-  const h = photo.size.height * scale;
+  const size = photoSize(photo);
+  const scale = Math.max(col.w / size.width, PHOTO_H / size.height) * photo.transform.zoom;
+  const w = size.width * scale;
+  const h = size.height * scale;
   return {
     x: col.x + (col.w - w) / 2 + photo.transform.offsetX,
     y: (PHOTO_H - h) / 2 + photo.transform.offsetY,
@@ -350,7 +359,7 @@ export function render(ctx: CanvasRenderingContext2D, opts: RenderOptions): void
     ctx.clip();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(photo.image, r.x, r.y, r.w, r.h);
+    drawCropped(ctx, photo.image, photo.size, photo.crop, r.x, r.y, r.w, r.h);
     ctx.restore();
   });
 

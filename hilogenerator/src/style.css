@@ -395,67 +395,25 @@ input[type="range"]:disabled {
 }
 
 /*
- * El volteo va encima de la previa, abajo a la derecha: es lo que le pasa a la
- * imagen, asi que se toca mirandola y no desde el panel de al lado.
+ * Los botones de encima de la previa (`.stage-btn`) son comunes, en
+ * `comun/stage.css`. Aqui solo donde va cada uno: el volteo en la esquina, y
+ * a su izquierda el fondo, el recorte y quitar el recorte.
  */
-.stage-btn {
-  position: absolute;
-  right: 22px;
-  bottom: 22px;
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  border-radius: 10px;
-  cursor: pointer;
-  /* Blanco: van sobre un boton oscuro encima de la previa. */
-  color: #ffffff;
-  background: rgba(14, 16, 21, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  backdrop-filter: blur(4px);
-}
-
-.stage-btn svg {
-  width: 21px;
-  height: 21px;
-}
-
-.stage-btn:hover:not(:disabled) {
-  background: rgba(14, 16, 21, 0.82);
-  border-color: var(--accent);
-}
-
-.stage-btn[aria-pressed="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-
 /*
  * El fondo de la imagen, a la izquierda del volteo: un cuadrito del color que
  * hay ahora. Se ve cuando la imagen no llena su hueco.
  */
-.stage-bg {
+.stage-btn.stage-bg {
   right: 68px;
 }
 
 /* El recorte, a la izquierda del fondo; y quitarlo, solo mientras se recorta. */
-.stage-crop {
+.stage-btn.stage-crop {
   right: 114px;
 }
 
-.stage-crop-reset {
+.stage-btn.stage-crop-reset {
   right: 160px;
-}
-
-.stage-crop-reset[hidden] {
-  display: none;
-}
-
-/* Sin recorte no hay nada que quitar: se ve, pero apagado. */
-.stage-btn.stage-crop-reset:disabled {
-  opacity: 0.35;
 }
 
 .stage-bg span {
@@ -468,11 +426,6 @@ input[type="range"]:disabled {
 
 .stage-bg[data-bg="black"] span {
   background: #000000;
-}
-
-.stage-btn:disabled {
-  opacity: 0;
-  pointer-events: none;
 }
 
 /*

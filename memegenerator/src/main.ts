@@ -1,3 +1,4 @@
+import { CropTool, cropPixels, cropSize, type Crop, type CropTarget } from "../../comun/crop.js";
 import { loadEmoji, onEmojiLoad } from "../../comun/emoji.js";
 import {
   CANVAS_W,
@@ -93,6 +94,8 @@ interface State {
   /** El archivo original y su id: lo que el historial guarda para volver a el. */
   photoFile: { id: string; file: File } | null;
   transform: PhotoTransform;
+  /** El recorte de la foto (ver `comun/crop.ts`), o null con la foto entera. */
+  crop: Crop | null;
   /** La cabecera del tipo `new`. Se carga una vez al arrancar. */
   head: HTMLImageElement | null;
 }
@@ -103,13 +106,20 @@ const state: State = {
   photoName: "",
   photoFile: null,
   transform: { zoom: 1, offsetX: 0, offsetY: 0 },
+  crop: null,
   head: null,
 };
+
+/** El tamaño con el que se encaja la foto: el del recorte, si lo hay. */
+function photoSize(): { width: number; height: number } | null {
+  return state.photoSize ? cropSize(state.photoSize, state.crop) : null;
+}
 
 function options(): RenderOptions {
   return {
     photo: state.photo,
-    photoSize: state.photoSize,
+    photoSize: photoSize(),
+    photoCrop: state.photoSize ? cropPixels(state.photoSize, state.crop) : null,
     transform: state.transform,
     kind: currentKind(),
     head: state.head,
@@ -207,6 +217,7 @@ async function loadFile(file: File, id = newId()): Promise<void> {
     state.photoName = file.name;
     state.photoFile = { id, file };
     state.transform = { zoom: 1, offsetX: 0, offsetY: 0 };
+    state.crop = null;
     zoomEl.value = "1";
     fileNameEl.textContent = `${file.name} · ${img.naturalWidth} × ${img.naturalHeight}`;
     if (img.naturalWidth < CANVAS_W) {
@@ -231,7 +242,9 @@ fileEl.addEventListener("change", () => {
 });
 
 // Mientras no haya foto, la previa entera es el sitio donde soltarla.
-stageEl.addEventListener("click", () => {
+stageEl.addEventListener("click", (e) => {
+  // Los botones de encima de la previa no son la previa.
+  if ((e.target as HTMLElement).closest(".stage-btn")) return;
   if (!state.photo) fileEl.click();
 });
 
@@ -278,9 +291,10 @@ function canvasScale(): number {
 
 /** Recorta el encuadre despues de cada gesto, para no dejarlo nunca invalido. */
 function clampOffset(): void {
-  if (!state.photoSize) return;
+  const size = photoSize();
+  if (!size) return;
   const layout = computeLayout(previewCtx, options());
-  clampPhotoOffset(state.photoSize, layout.photoArea, state.transform);
+  clampPhotoOffset(size, layout.photoArea, state.transform);
 }
 
 /** Del espacio de pantalla al del lienzo. */
@@ -336,6 +350,12 @@ function pinchGeometry(): { dist: number; mx: number; my: number } | null {
 previewEl.addEventListener("pointerdown", (e) => {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
+  if (cropTool.active) {
+    // Mientras se recorta, el lienzo es del marco.
+    if (pointers.size === 1) cropTool.down(e);
+    return;
+  }
+
   if (pointers.size >= 2) {
     const g = pinchGeometry();
     if (!g) return;
@@ -359,6 +379,10 @@ previewEl.addEventListener("pointerdown", (e) => {
 previewEl.addEventListener("pointermove", (e) => {
   if (pointers.has(e.pointerId)) {
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  }
+  if (cropTool.active) {
+    cropTool.move(e);
+    return;
   }
   if (!target) return;
 
@@ -398,6 +422,7 @@ for (const type of ["pointerup", "pointercancel"] as const) {
   previewEl.addEventListener(type, (e) => {
     pointers.delete(e.pointerId);
     pinch = null;
+    cropTool.up();
     if (pointers.size === 1) {
       // Al levantar un dedo, seguir arrastrando con el que queda en vez de dar
       // un salto la proxima vez que se mueva.
@@ -424,6 +449,7 @@ const WHEEL_MAX_DELTA = 120;
 previewEl.addEventListener(
   "wheel",
   (e) => {
+    if (cropTool.active) return;
     const hit = targetAt(e.clientX, e.clientY);
     if (!hit) return;
     e.preventDefault();
@@ -457,7 +483,60 @@ function draw(): void {
   drawMini();
   updateMini();
   historico.schedule();
+  showCropButtons();
+  // El marco del recorte va despues de copiar la miniatura: solo en la previa.
+  cropTool.draw(previewCtx);
 }
+
+// --- Recorte ---------------------------------------------------------------
+
+/** La herramienta de recorte (`comun/crop.ts`), con su boton sobre la previa. */
+const cropEl = need<HTMLButtonElement>("crop");
+const cropResetEl = need<HTMLButtonElement>("crop-reset");
+
+function cropTarget(): CropTarget | null {
+  if (!state.photo || !state.photoSize) return null;
+  return {
+    image: state.photo,
+    size: state.photoSize,
+    area: computeLayout(previewCtx, options()).photoArea,
+    flip: false,
+    crop: state.crop,
+    setCrop: (crop) => {
+      state.crop = crop;
+    },
+  };
+}
+
+const cropTool = new CropTool(previewEl, cropTarget, () => draw());
+
+function showCropButtons(): void {
+  if (cropTool.active && !state.photo) cropTool.set(false);
+  cropEl.disabled = !state.photo;
+  cropEl.setAttribute("aria-pressed", String(cropTool.active));
+  cropResetEl.hidden = !cropTool.active;
+  cropResetEl.disabled = !state.crop;
+}
+
+cropEl.addEventListener("click", () => {
+  cropTool.set(!cropTool.active);
+  draw();
+});
+
+cropResetEl.addEventListener("click", () => {
+  state.crop = null;
+  draw();
+});
+
+// Intro o Escape terminan el recorte, salvo escribiendo en un campo.
+document.addEventListener("keydown", (e) => {
+  if (!cropTool.active || (e.key !== "Enter" && e.key !== "Escape")) return;
+  const el = e.target as HTMLElement | null;
+  if (el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT")) return;
+  e.preventDefault();
+  cropTool.set(false);
+  draw();
+});
 
 for (const el of [textEl, sizeEl, bandEl, textColorEl, highlightEl]) {
   el.addEventListener("input", draw);
@@ -624,13 +703,15 @@ interface WorkData {
   colorBand: string;
   colorText: string;
   colorHighlight: string;
-  photo: { fileId: string; transform: PhotoTransform } | null;
+  /** `crop` no lo traen los memes de antes del recorte: la foto entera. */
+  photo: { fileId: string; transform: PhotoTransform; crop?: Crop | null } | null;
 }
 
 /** Deja el meme en blanco, como recien abierto. */
 function clearAll(): void {
   state.photo = null;
   state.photoSize = null;
+  state.crop = null;
   state.photoName = "";
   state.photoFile = null;
   state.transform = { zoom: 1, offsetX: 0, offsetY: 0 };
@@ -662,12 +743,18 @@ const historico = historial<WorkData>({
       colorText: textColorEl.value,
       colorHighlight: highlightEl.value,
       photo: state.photoFile
-        ? { fileId: state.photoFile.id, transform: { ...state.transform } }
+        ? {
+            fileId: state.photoFile.id,
+            transform: { ...state.transform },
+            crop: state.crop ? { ...state.crop } : null,
+          }
         : null,
     },
     files: state.photoFile ? [state.photoFile] : [],
     title: textEl.value.replace(/\*/g, "").replace(/\s+/g, " ").trim() || "Sin texto",
-    thumb: thumbnail(previewEl),
+    // De la miniatura y no de la previa: la previa puede llevar encima el
+    // marco del recorte.
+    thumb: thumbnail(miniCanvasEl),
     empty: !state.photo && textEl.value.trim() === "",
   }),
   restore: async (data, getFile) => {
@@ -685,6 +772,7 @@ const historico = historial<WorkData>({
       if (file) {
         await loadFile(file, data.photo.fileId);
         state.transform = { ...data.photo.transform };
+        state.crop = data.photo.crop ? { ...data.photo.crop } : null;
         zoomEl.value = String(state.transform.zoom);
       }
     }

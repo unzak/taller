@@ -379,3 +379,12 @@ input[type="range"] {
     max-height: 60vh;
   }
 }
+
+/* El recorte en la esquina de la previa, y quitarlo a su izquierda. */
+.stage-btn.stage-crop {
+  right: 22px;
+}
+
+.stage-btn.stage-crop-reset {
+  right: 68px;
+}

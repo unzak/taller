@@ -1,3 +1,4 @@
+import { CropTool, type Crop, type CropTarget } from "../../comun/crop.js";
 import { loadEmoji, onEmojiLoad } from "../../comun/emoji.js";
 import overlayUrl from "./assets/overlay.png";
 import logoCabronazi from "./assets/logo-cabronazi.png";
@@ -181,6 +182,9 @@ function draw(): void {
   drawMini();
   updateMini();
   historico.schedule();
+  showCropButtons();
+  // El marco del recorte va despues de copiar la miniatura: solo en la previa.
+  cropTool.draw(previewCtx!);
 }
 
 /* ---------- vista previa flotante (movil) ---------- */
@@ -260,6 +264,7 @@ async function useFile(file: File, slot: 0 | 1, id = newId()): Promise<void> {
       image: img,
       size: { width: img.naturalWidth, height: img.naturalHeight },
       transform: { zoom: 1, offsetX: 0, offsetY: 0 },
+      crop: null,
     };
     photoFiles[slot] = { id, file };
     const nameEl = slot === 0 ? fileNameEl : file2NameEl;
@@ -510,11 +515,19 @@ function startPinch(): void {
 previewEl.addEventListener("pointerdown", (e) => {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
+  if (cropTool.active) {
+    // Mientras se recorta, el lienzo es del marco.
+    if (pointers.size === 1) cropTool.down(e);
+    return;
+  }
+
   if (pointers.size >= 2) {
     startPinch();
   } else {
     // Un solo dedo o raton: pinchar encima de la mosca la mueve a ella.
     dragTarget = targetAt(e.clientX, e.clientY);
+    // La ultima foto tocada es la que se recorta.
+    if (dragTarget?.kind === "photo") cropSlot = dragTarget.index;
     lastX = e.clientX;
     lastY = e.clientY;
   }
@@ -531,6 +544,11 @@ previewEl.addEventListener("pointerdown", (e) => {
 previewEl.addEventListener("pointermove", (e) => {
   if (pointers.has(e.pointerId)) {
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  }
+
+  if (cropTool.active) {
+    cropTool.move(e);
+    return;
   }
 
   if (!dragTarget) {
@@ -592,6 +610,7 @@ const WHEEL_MAX_DELTA = 120;
 previewEl.addEventListener(
   "wheel",
   (e) => {
+    if (cropTool.active) return;
     const target = targetAt(e.clientX, e.clientY);
     if (!target) return;
     e.preventDefault();
@@ -647,6 +666,7 @@ for (const evt of ["pointerup", "pointercancel"] as const) {
   previewEl.addEventListener(evt, (e) => {
     pointers.delete(e.pointerId);
     pinch = null;
+    cropTool.up();
     if (pointers.size === 1) {
       // Al levantar un dedo, seguir arrastrando con el que queda en vez de
       // dar un salto la proxima vez que se mueva.
@@ -660,6 +680,63 @@ for (const evt of ["pointerup", "pointercancel"] as const) {
     }
   });
 }
+
+/* ---------- recorte ---------- */
+
+/**
+ * La herramienta de recorte (`comun/crop.ts`), con su boton sobre la previa.
+ * Con dos fotos recorta la ultima que se haya tocado.
+ */
+const cropEl = document.getElementById("crop") as HTMLButtonElement;
+const cropResetEl = document.getElementById("crop-reset") as HTMLButtonElement;
+let cropSlot = 0;
+
+function cropTarget(): CropTarget | null {
+  const i = Math.min(cropSlot, photos.length - 1);
+  const ph = photos[i];
+  if (!ph) return null;
+  const col = photoColumn(i, photos.length);
+  return {
+    image: ph.image,
+    size: ph.size,
+    area: { x: col.x, y: 0, w: col.w, h: PHOTO_H },
+    flip: false,
+    crop: ph.crop,
+    setCrop: (crop) => {
+      ph.crop = crop;
+    },
+  };
+}
+
+const cropTool = new CropTool(previewEl, cropTarget, () => draw());
+
+function showCropButtons(): void {
+  if (cropTool.active && photos.length === 0) cropTool.set(false);
+  cropEl.disabled = photos.length === 0;
+  cropEl.setAttribute("aria-pressed", String(cropTool.active));
+  cropResetEl.hidden = !cropTool.active;
+  cropResetEl.disabled = !cropTarget()?.crop;
+}
+
+cropEl.addEventListener("click", () => {
+  cropTool.set(!cropTool.active);
+  draw();
+});
+
+cropResetEl.addEventListener("click", () => {
+  cropTarget()?.setCrop(null);
+  draw();
+});
+
+// Intro o Escape terminan el recorte, salvo escribiendo en un campo.
+document.addEventListener("keydown", (e) => {
+  if (!cropTool.active || (e.key !== "Enter" && e.key !== "Escape")) return;
+  const el = e.target as HTMLElement | null;
+  if (el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT")) return;
+  e.preventDefault();
+  cropTool.set(false);
+  draw();
+});
 
 /* ---------- mosca ---------- */
 
@@ -930,7 +1007,8 @@ interface WorkData {
   colorBase: string;
   colorHighlight: string;
   colorRing: string;
-  photos: { fileId: string; transform: Photo["transform"] }[];
+  /** `crop` no lo traen los trabajos de antes del recorte: la foto entera. */
+  photos: { fileId: string; transform: Photo["transform"]; crop?: Crop | null }[];
   inset: {
     fileId: string;
     cx: number;
@@ -981,6 +1059,7 @@ const historico = historial<WorkData>({
       photos: photos.map((ph, i) => ({
         fileId: photoFiles[i]?.id ?? "",
         transform: { ...ph.transform },
+        crop: ph.crop ? { ...ph.crop } : null,
       })),
       inset:
         inset && insetFile
@@ -997,24 +1076,29 @@ const historico = historial<WorkData>({
     },
     files: [...photoFiles, ...(insetFile ? [insetFile] : [])],
     title: textEl.value.replace(/\*/g, "").replace(/\s+/g, " ").trim() || "Sin titular",
-    thumb: thumbnail(previewEl),
+    // De la miniatura y no de la previa: la previa puede llevar encima el
+    // marco del recorte.
+    thumb: thumbnail(miniCanvasEl),
     empty: photos.length === 0 && !inset && textEl.value.trim() === "",
   }),
   restore: async (data, getFile) => {
     clearAll();
     // Primero las fotos y luego los encuadres: cargar la segunda reinicia el
     // de la primera, porque cambia el ancho de su hueco.
-    const framed: { slot: number; transform: Photo["transform"] }[] = [];
+    const framed: { slot: number; transform: Photo["transform"]; crop: Crop | null }[] = [];
     for (const saved of data.photos) {
       const file = await getFile(saved.fileId);
       if (!file) continue;
       const slot = photos.length === 0 ? 0 : 1;
       await useFile(file, slot, saved.fileId);
-      framed.push({ slot, transform: saved.transform });
+      framed.push({ slot, transform: saved.transform, crop: saved.crop ?? null });
     }
-    for (const { slot, transform } of framed) {
+    for (const { slot, transform, crop } of framed) {
       const ph = photos[slot];
-      if (ph) ph.transform = { ...transform };
+      if (ph) {
+        ph.transform = { ...transform };
+        ph.crop = crop ? { ...crop } : null;
+      }
     }
     zoomEl.value = String(photos[0]?.transform.zoom ?? 1);
     zoom2El.value = String(photos[1]?.transform.zoom ?? 1);

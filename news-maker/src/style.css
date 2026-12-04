@@ -146,6 +146,7 @@ input[type="color"] {
  * La cama de la previa, igual que en memegenerator y videomemegenerator.
  */
 .stage {
+  position: relative;
   background: var(--panel-2);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -393,4 +394,13 @@ input[type="color"] {
   border-radius: var(--radius);
   text-align: left;
   font-size: 13px;
+}
+
+/* El recorte en la esquina de la previa, y quitarlo a su izquierda. */
+.stage-btn.stage-crop {
+  right: 22px;
+}
+
+.stage-btn.stage-crop-reset {
+  right: 68px;
 }
