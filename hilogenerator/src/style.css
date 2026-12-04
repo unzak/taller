@@ -409,7 +409,8 @@ input[type="range"]:disabled {
   padding: 0;
   border-radius: 10px;
   cursor: pointer;
-  color: var(--text);
+  /* Blanco: van sobre un boton oscuro encima de la previa. */
+  color: #ffffff;
   background: rgba(14, 16, 21, 0.62);
   border: 1px solid rgba(255, 255, 255, 0.18);
   backdrop-filter: blur(4px);
@@ -450,6 +451,11 @@ input[type="range"]:disabled {
 
 .stage-crop-reset[hidden] {
   display: none;
+}
+
+/* Sin recorte no hay nada que quitar: se ve, pero apagado. */
+.stage-btn.stage-crop-reset:disabled {
+  opacity: 0.35;
 }
 
 .stage-bg span {
