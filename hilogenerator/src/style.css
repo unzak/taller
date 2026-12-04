@@ -439,6 +439,19 @@ input[type="range"]:disabled {
   right: 68px;
 }
 
+/* El recorte, a la izquierda del fondo; y quitarlo, solo mientras se recorta. */
+.stage-crop {
+  right: 114px;
+}
+
+.stage-crop-reset {
+  right: 160px;
+}
+
+.stage-crop-reset[hidden] {
+  display: none;
+}
+
 .stage-bg span {
   width: 18px;
   height: 18px;

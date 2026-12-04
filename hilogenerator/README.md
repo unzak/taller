@@ -162,6 +162,16 @@ con el aro **del color del resaltado**.
   el PNG y en el MP4, y la imagen se mueve por dentro del hueco sin salirse.
   El cuadrito junto al botón de voltear cambia ese fondo a **negro** y vuelta,
   en cada pieza.
+- **Recorte**: el botón de las escuadras, junto al del fondo, abre la
+  herramienta de recorte, como la de Photoshop. La imagen se ve entera en su
+  hueco, con el trozo que se queda marcado por una línea de puntos, los tercios
+  y ocho tiradores; lo de fuera se oscurece. Se tira de un lado para cortar en
+  horizontal o en vertical, de una esquina para las dos cosas a la vez, o se
+  arrastra el marco entero. Al cerrarla (el mismo botón, Intro o Escape) la
+  pieza usa solo el trozo, que se encuadra, se achica y se mueve como
+  cualquier imagen. Con la herramienta abierta sale además «↺» para volver a
+  la imagen entera. Cada imagen guarda su recorte, también en el historial y
+  al duplicar. Solo para imágenes: con vídeo no sale.
   Al arrastrarla tiene el mismo imán que el texto de TIKTOK: su centro se pega
   al centro del lienzo y al de su hueco, con la guía rosa, y seguir
   arrastrando la despega. Solo se pega donde de verdad puede quedarse.

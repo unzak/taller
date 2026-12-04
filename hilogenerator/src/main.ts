@@ -34,6 +34,7 @@ import {
   zoomMediaAt,
   type Inset,
   type MediaTransform,
+  type Rect,
   type RenderOptions,
 } from "./render.js";
 import { historial, newId, type SavedFile } from "../../comun/historial.js";
@@ -177,6 +178,36 @@ interface Item {
   media: Media;
   transform: MediaTransform;
   flip: boolean;
+  /** El recorte, o null con la imagen entera. Solo en imagenes. */
+  crop: Crop | null;
+}
+
+/**
+ * El trozo del original que se queda, en fracciones de su ancho y su alto
+ * (0..1), contado sobre el original sin voltear.
+ */
+interface Crop {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** El tamaño con el que cuenta la composicion: el del recorte, si lo hay. */
+function itemSize(it: Item): Size {
+  const c = it.crop;
+  if (!c) return it.media.size;
+  return {
+    width: Math.max(1, Math.round(it.media.size.width * c.w)),
+    height: Math.max(1, Math.round(it.media.size.height * c.h)),
+  };
+}
+
+function cropPixels(it: Item): Rect | null {
+  const c = it.crop;
+  if (!c) return null;
+  const { width, height } = it.media.size;
+  return { x: c.x * width, y: c.y * height, w: c.w * width, h: c.h * height };
 }
 
 /**
@@ -329,7 +360,8 @@ function options(s: Slide, placeholder: boolean): RenderOptions {
     look: s.look,
     items: s.items.map((it) => ({
       source: it.media.el,
-      size: it.media.size,
+      size: itemSize(it),
+      crop: cropPixels(it),
       transform: it.transform,
       flip: it.flip,
       video: it.media.kind === "video",
@@ -419,6 +451,7 @@ function showStrip(): void {
 
 function select(i: number): void {
   pausePreview();
+  cropping = false;
   current = clamp(i, 0, slides.length - 1);
   showStrip();
   showSlide();
@@ -457,7 +490,12 @@ async function duplicateSlide(src: Slide): Promise<Slide> {
   const reopen = (m: Media): Promise<Media> =>
     m.kind === "video" ? openVideo(m.file, m.id) : openImage(m.file, m.id);
   for (const it of items) {
-    s.items.push({ media: await reopen(it.media), transform: { ...it.transform }, flip: it.flip });
+    s.items.push({
+      media: await reopen(it.media),
+      transform: { ...it.transform },
+      flip: it.flip,
+      crop: it.crop ? { ...it.crop } : null,
+    });
   }
   const { media, source, size, ...place } = inset;
   Object.assign(s.inset, place);
@@ -968,7 +1006,7 @@ async function loadFile(file: File, s: Slide, slot = 0): Promise<void> {
     release(old.media);
     if (old.media.kind === "video") s.trim = { start: 0, end: 0 };
   }
-  s.items[index] = { media, transform: { zoom: 1, offsetX: 0, offsetY: 0 }, flip: false };
+  s.items[index] = { media, transform: { zoom: 1, offsetX: 0, offsetY: 0 }, flip: false, crop: null };
   s.active = index;
   if (s.items.length !== before) resetFraming(s);
   if (media.kind === "video") s.trim = { start: 0, end: media.el.duration || 0 };
@@ -1087,6 +1125,259 @@ window.addEventListener("paste", (e) => {
   if (files.length === 0) return;
   e.preventDefault();
   void loadFiles(files);
+});
+
+// --- Recorte -----------------------------------------------------------------
+
+/**
+ * La herramienta de recorte, como la de Photoshop. Con ella puesta, la imagen
+ * activa se ve entera dentro de su hueco, con el trozo que se queda marcado
+ * por una linea de puntos y ocho tiradores; lo que queda fuera se oscurece.
+ * Se tira de los lados o de las esquinas, o se arrastra el marco entero. Al
+ * quitarla, la pieza usa solo el trozo: se encuadra, se achica y se mueve como
+ * cualquier imagen. Solo imagenes: el video lo monta el motor tal cual.
+ */
+const cropEl = need<HTMLButtonElement>("crop");
+const cropResetEl = need<HTMLButtonElement>("crop-reset");
+
+/** Lo mas pequeño que puede quedar el recorte, en fraccion del original. */
+const CROP_MIN = 0.04;
+/** Holgura para coger un tirador, en pixeles de pantalla. */
+const CROP_GRAB = 16;
+const CROP_DIM = "rgba(0, 0, 0, 0.58)";
+
+let cropping = false;
+
+type CropHandle = "move" | "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
+let cropDrag: { handle: CropHandle; start: Crop; x: number; y: number } | null = null;
+
+const CROP_CURSOR: Record<CropHandle, string> = {
+  move: "move",
+  n: "ns-resize",
+  s: "ns-resize",
+  e: "ew-resize",
+  w: "ew-resize",
+  ne: "nesw-resize",
+  sw: "nesw-resize",
+  nw: "nwse-resize",
+  se: "nwse-resize",
+};
+
+function canCrop(s: Slide = cur()): boolean {
+  return item(s)?.media.kind === "image";
+}
+
+function showCropButtons(s: Slide): void {
+  cropEl.disabled = !canCrop(s);
+  cropEl.setAttribute("aria-pressed", String(cropping));
+  cropResetEl.hidden = !cropping;
+  cropResetEl.disabled = !item(s)?.crop;
+}
+
+/** Donde se ve la imagen entera mientras se recorta: encajada en su hueco. */
+function cropView(s: Slide): Rect | null {
+  const it = item(s);
+  const col = computeLayout(previewCtx, options(s, true)).columns[s.active];
+  if (!it || !col) return null;
+  const pad = Math.min(48, col.w * 0.06, col.h * 0.06);
+  const { width, height } = it.media.size;
+  const scale = Math.min((col.w - pad * 2) / width, (col.h - pad * 2) / height);
+  const w = width * scale;
+  const h = height * scale;
+  return { x: col.x + (col.w - w) / 2, y: col.y + (col.h - h) / 2, w, h };
+}
+
+/**
+ * El recorte tal como se ve. Con la imagen volteada la vista va espejada, y
+ * el recorte, que se guarda sobre el original, tambien.
+ */
+function viewCrop(it: Item): Crop {
+  const c = it.crop ?? { x: 0, y: 0, w: 1, h: 1 };
+  return it.flip ? { ...c, x: 1 - c.x - c.w } : { ...c };
+}
+
+function setViewCrop(it: Item, c: Crop): void {
+  const full = c.x <= 0.0005 && c.y <= 0.0005 && c.w >= 0.999 && c.h >= 0.999;
+  it.crop = full ? null : it.flip ? { ...c, x: 1 - c.x - c.w } : c;
+}
+
+/** El marco del recorte en pixeles de lienzo. */
+function cropRect(view: Rect, c: Crop): Rect {
+  return { x: view.x + c.x * view.w, y: view.y + c.y * view.h, w: c.w * view.w, h: c.h * view.h };
+}
+
+function cropHandleAt(p: { x: number; y: number }, r: Rect): CropHandle | null {
+  const t = CROP_GRAB * canvasScale();
+  const nearX = (x: number) => Math.abs(p.x - x) <= t;
+  const nearY = (y: number) => Math.abs(p.y - y) <= t;
+  const inX = p.x >= r.x - t && p.x <= r.x + r.w + t;
+  const inY = p.y >= r.y - t && p.y <= r.y + r.h + t;
+  const l = nearX(r.x);
+  const rt = nearX(r.x + r.w);
+  const tp = nearY(r.y);
+  const b = nearY(r.y + r.h);
+  if (tp && l) return "nw";
+  if (tp && rt) return "ne";
+  if (b && l) return "sw";
+  if (b && rt) return "se";
+  if (tp && inX) return "n";
+  if (b && inX) return "s";
+  if (l && inY) return "w";
+  if (rt && inY) return "e";
+  if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) return "move";
+  return null;
+}
+
+function startCropDrag(e: PointerEvent): void {
+  const s = cur();
+  const it = item(s);
+  const view = cropView(s);
+  if (!it || !view) return;
+  const start = viewCrop(it);
+  const handle = cropHandleAt(toCanvas(e.clientX, e.clientY), cropRect(view, start));
+  if (!handle) return;
+  cropDrag = { handle, start, x: e.clientX, y: e.clientY };
+  previewEl.setPointerCapture(e.pointerId);
+}
+
+function moveCrop(e: PointerEvent): void {
+  const s = cur();
+  const it = item(s);
+  const view = cropView(s);
+  if (!it || !view) return;
+  if (!cropDrag) {
+    // Sin arrastre, el cursor dice que hace cada sitio del marco.
+    const h = cropHandleAt(toCanvas(e.clientX, e.clientY), cropRect(view, viewCrop(it)));
+    previewEl.style.cursor = h ? CROP_CURSOR[h] : "default";
+    return;
+  }
+  const k = canvasScale();
+  const du = ((e.clientX - cropDrag.x) * k) / view.w;
+  const dv = ((e.clientY - cropDrag.y) * k) / view.h;
+  const st = cropDrag.start;
+  const handle = cropDrag.handle;
+  let left = st.x;
+  let top = st.y;
+  let right = st.x + st.w;
+  let bottom = st.y + st.h;
+  if (handle === "move") {
+    left = clamp(st.x + du, 0, 1 - st.w);
+    top = clamp(st.y + dv, 0, 1 - st.h);
+    right = left + st.w;
+    bottom = top + st.h;
+  } else {
+    if (handle.includes("w")) left = clamp(st.x + du, 0, right - CROP_MIN);
+    if (handle.includes("e")) right = clamp(st.x + st.w + du, left + CROP_MIN, 1);
+    if (handle.includes("n")) top = clamp(st.y + dv, 0, bottom - CROP_MIN);
+    if (handle.includes("s")) bottom = clamp(st.y + st.h + dv, top + CROP_MIN, 1);
+  }
+  setViewCrop(it, { x: left, y: top, w: right - left, h: bottom - top });
+  draw();
+}
+
+/**
+ * Encima de todo, solo en la previa (ni en la miniatura ni en la pieza): la
+ * imagen entera en su hueco, oscurecida fuera del recorte, con el marco de
+ * puntos y sus tiradores.
+ */
+function drawCrop(): void {
+  if (!cropping) return;
+  const s = cur();
+  const it = item(s);
+  const col = computeLayout(previewCtx, options(s, true)).columns[s.active];
+  const view = cropView(s);
+  if (!it || !col || !view) return;
+  const ctx = previewCtx;
+  const k = canvasScale();
+  const r = cropRect(view, viewCrop(it));
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(col.x, col.y, col.w, col.h);
+  ctx.clip();
+  ctx.fillStyle = "#16181d";
+  ctx.fillRect(col.x, col.y, col.w, col.h);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  if (it.flip) {
+    ctx.save();
+    ctx.translate(view.x + view.w, view.y);
+    ctx.scale(-1, 1);
+    ctx.drawImage(it.media.el, 0, 0, view.w, view.h);
+    ctx.restore();
+  } else {
+    ctx.drawImage(it.media.el, view.x, view.y, view.w, view.h);
+  }
+
+  // Lo que se va: la imagen menos el marco, oscurecido.
+  ctx.beginPath();
+  ctx.rect(view.x, view.y, view.w, view.h);
+  ctx.rect(r.x, r.y, r.w, r.h);
+  ctx.fillStyle = CROP_DIM;
+  ctx.fill("evenodd");
+
+  // El marco de puntos: blanco sobre negro, para que se vea en cualquier foto.
+  ctx.lineWidth = 2 * k;
+  ctx.setLineDash([]);
+  ctx.strokeStyle = "rgba(0, 0, 0, 0.7)";
+  ctx.strokeRect(r.x, r.y, r.w, r.h);
+  ctx.setLineDash([3 * k, 4 * k]);
+  ctx.strokeStyle = "#ffffff";
+  ctx.strokeRect(r.x, r.y, r.w, r.h);
+  ctx.setLineDash([]);
+
+  // Los tercios, como en Photoshop, para cuadrar.
+  ctx.lineWidth = 1 * k;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+  ctx.beginPath();
+  for (const f of [1 / 3, 2 / 3]) {
+    ctx.moveTo(r.x + r.w * f, r.y);
+    ctx.lineTo(r.x + r.w * f, r.y + r.h);
+    ctx.moveTo(r.x, r.y + r.h * f);
+    ctx.lineTo(r.x + r.w, r.y + r.h * f);
+  }
+  ctx.stroke();
+
+  // Los ocho tiradores.
+  const hs = 12 * k;
+  ctx.fillStyle = "#ffffff";
+  ctx.strokeStyle = "rgba(0, 0, 0, 0.75)";
+  ctx.lineWidth = 1.5 * k;
+  const xs = [r.x, r.x + r.w / 2, r.x + r.w];
+  const ys = [r.y, r.y + r.h / 2, r.y + r.h];
+  for (const [i, x] of xs.entries()) {
+    for (const [j, y] of ys.entries()) {
+      if (i === 1 && j === 1) continue;
+      ctx.fillRect(x - hs / 2, y - hs / 2, hs, hs);
+      ctx.strokeRect(x - hs / 2, y - hs / 2, hs, hs);
+    }
+  }
+  ctx.restore();
+}
+
+function setCropping(on: boolean): void {
+  cropping = on && canCrop();
+  cropDrag = null;
+  if (!cropping) previewEl.style.cursor = cur().items.length > 0 ? "grab" : "pointer";
+  draw();
+}
+
+cropEl.addEventListener("click", () => setCropping(!cropping));
+
+cropResetEl.addEventListener("click", () => {
+  const it = item();
+  if (!it) return;
+  it.crop = null;
+  draw();
+});
+
+// Intro o Escape terminan el recorte, salvo escribiendo en un campo.
+document.addEventListener("keydown", (e) => {
+  if (!cropping || (e.key !== "Enter" && e.key !== "Escape")) return;
+  const el = e.target as HTMLElement | null;
+  if (el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT")) return;
+  e.preventDefault();
+  setCropping(false);
 });
 
 /** El cuadrito enseña el fondo que hay ahora; pulsarlo lo cambia. */
@@ -1468,7 +1759,7 @@ function clampOffset(s: Slide): void {
   const { columns } = computeLayout(previewCtx, options(s, true));
   s.items.forEach((it, i) => {
     const col = columns[i];
-    if (col) clampMediaOffset(it.media.size, it.transform, col);
+    if (col) clampMediaOffset(itemSize(it), it.transform, col);
   });
 }
 
@@ -1596,7 +1887,7 @@ function snapMedia(dx: number, dy: number): void {
   // La posicion sin iman tambien se queda dentro de lo permitido: si no, al
   // pasarse del tope habria que deshacer todo lo arrastrado de mas.
   const raw = { zoom: t.zoom, offsetX: (mediaRaw?.x ?? t.offsetX) + dx, offsetY: (mediaRaw?.y ?? t.offsetY) + dy };
-  clampMediaOffset(it.media.size, raw, col);
+  clampMediaOffset(itemSize(it), raw, col);
   mediaRaw = { x: raw.offsetX, y: raw.offsetY };
 
   const tol = SNAP_PX * canvasScale();
@@ -1608,7 +1899,7 @@ function snapMedia(dx: number, dy: number): void {
   const gy = near(cy + raw.offsetY, [CANVAS_H / 2, cy]);
   t.offsetX = gx === null ? raw.offsetX : gx - cx;
   t.offsetY = gy === null ? raw.offsetY : gy - cy;
-  clampMediaOffset(it.media.size, t, col);
+  clampMediaOffset(itemSize(it), t, col);
   guides = {
     x: gx !== null && Math.abs(cx + t.offsetX - gx) < 0.5 ? gx : null,
     y: gy !== null && Math.abs(cy + t.offsetY - gy) < 0.5 ? gy : null,
@@ -1645,7 +1936,7 @@ function setZoom(zoom: number, anchor?: { x: number; y: number }): void {
   const col = computeLayout(previewCtx, options(s, true)).columns[s.active];
   if (it && col) {
     const at = anchor ?? { x: col.x + col.w / 2, y: col.y + col.h / 2 };
-    zoomMediaAt(it.media.size, it.transform, clamp(zoom, MEDIA_ZOOM_MIN, ZOOM_MAX), col, at);
+    zoomMediaAt(itemSize(it), it.transform, clamp(zoom, MEDIA_ZOOM_MIN, ZOOM_MAX), col, at);
   }
   draw();
 }
@@ -1667,6 +1958,13 @@ function pinchGeometry(): { dist: number; mx: number; my: number } | null {
 
 previewEl.addEventListener("pointerdown", (e) => {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if (cropping) {
+    // Mientras se recorta, el lienzo es del marco: un dedo lo mueve o tira de
+    // un tirador, y el resto de gestos no hacen nada.
+    if (pointers.size === 1) startCropDrag(e);
+    return;
+  }
 
   if (pointers.size >= 2) {
     const g = pinchGeometry();
@@ -1704,6 +2002,10 @@ previewEl.addEventListener("pointerdown", (e) => {
 
 previewEl.addEventListener("pointermove", (e) => {
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (cropping) {
+    moveCrop(e);
+    return;
+  }
   if (!target) return;
 
   const s = canvasScale();
@@ -1756,6 +2058,7 @@ for (const type of ["pointerup", "pointercancel"] as const) {
   window.addEventListener(type, (e) => {
     pointers.delete(e.pointerId);
     pinch = null;
+    cropDrag = null;
     if (pointers.size === 1) {
       // Al levantar un dedo, seguir con el que queda en vez de dar un salto.
       const [p] = [...pointers.values()];
@@ -1793,6 +2096,7 @@ const WHEEL_MAX_DELTA = 120;
 previewEl.addEventListener(
   "wheel",
   (e) => {
+    if (cropping) return;
     const hit = targetAt(e.clientX, e.clientY);
     if (!hit) return;
     e.preventDefault();
@@ -1831,6 +2135,8 @@ function paintThumb(s: Slide): void {
 
 function draw(): void {
   const s = cur();
+  if (cropping && !canCrop(s)) cropping = false;
+  showCropButtons(s);
   // Centralizado aqui: asi ningun cambio puede dejar un encuadre invalido.
   clampOffset(s);
   const layout = render(previewCtx, options(s, true));
@@ -1842,7 +2148,7 @@ function draw(): void {
   hlEl.value = String(s.bigScale);
   bandPadEl.value = String(s.bandPad);
   // La ventana vacia se pulsa; con imagen, se arrastra.
-  previewEl.style.cursor = s.items.length > 0 ? "grab" : "pointer";
+  if (!cropping) previewEl.style.cursor = s.items.length > 0 ? "grab" : "pointer";
   insetSizeEl.value = String(s.inset.radius);
   insetZoomEl.value = String(s.inset.zoom);
   insetSizeValueEl.textContent = String(Math.round(s.inset.radius * 2));
@@ -1878,6 +2184,7 @@ function draw(): void {
   miniCtx.drawImage(previewEl, 0, 0, miniCanvasEl.width, miniCanvasEl.height);
   updateMini();
   drawGuides();
+  drawCrop();
 }
 
 // --- Vista previa flotante (movil) ------------------------------------------
@@ -2240,7 +2547,8 @@ interface SavedSlide {
   align?: "center" | "left";
   /** Los hilos de antes no lo traen: blanco. */
   bg?: MediaBg;
-  items: { fileId: string; transform: MediaTransform; flip: boolean }[];
+  /** `crop` no lo traen los hilos de antes del recorte: la imagen entera. */
+  items: { fileId: string; transform: MediaTransform; flip: boolean; crop?: Crop | null }[];
   inset: {
     on: boolean;
     fileId: string | null;
@@ -2301,6 +2609,7 @@ function saved(s: Slide): SavedSlide {
       fileId: it.media.id,
       transform: { ...it.transform },
       flip: it.flip,
+      crop: it.crop ? { ...it.crop } : null,
     })),
     inset: {
       on: s.inset.on,
@@ -2389,7 +2698,10 @@ async function revive(
 
   for (const it of d.items) {
     const media = await load(it.fileId);
-    if (media) s.items.push({ media, transform: { ...it.transform }, flip: it.flip });
+    if (media) {
+      const crop = media.kind === "image" && it.crop ? { ...it.crop } : null;
+      s.items.push({ media, transform: { ...it.transform }, flip: it.flip, crop });
+    }
   }
   s.active = clamp(d.active, 0, Math.max(0, s.items.length - 1));
 

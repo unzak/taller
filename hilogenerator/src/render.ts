@@ -48,6 +48,11 @@ export interface MediaItem {
   transform: MediaTransform;
   flip: boolean;
   /**
+   * El trozo del original que se usa, en sus pixeles, o null si es entero.
+   * `size` es ya el tamaño de ese trozo.
+   */
+  crop: Rect | null;
+  /**
    * true en el video. En la capa que va a ffmpeg su hueco se deja
    * transparente, que es por donde se ve el video de verdad.
    */
@@ -636,12 +641,26 @@ function drawItems(
       // se queda donde estaba. En ffmpeg es un `hflip` despues de escalar.
       ctx.translate(r.x + r.w, r.y);
       ctx.scale(-1, 1);
-      ctx.drawImage(item.source, 0, 0, r.w, r.h);
+      drawSource(ctx, item, 0, 0, r.w, r.h);
     } else {
-      ctx.drawImage(item.source, r.x, r.y, r.w, r.h);
+      drawSource(ctx, item, r.x, r.y, r.w, r.h);
     }
     ctx.restore();
   });
+}
+
+/** Pinta la imagen, o solo su trozo recortado, en el rectangulo dado. */
+function drawSource(
+  ctx: CanvasRenderingContext2D,
+  item: MediaItem,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  const c = item.crop;
+  if (c) ctx.drawImage(item.source, c.x, c.y, c.w, c.h, x, y, w, h);
+  else ctx.drawImage(item.source, x, y, w, h);
 }
 
 /** Grosor del aro para un radio dado. Se usa tambien al detectar el clic. */
